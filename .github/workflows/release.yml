@@ -1,3 +1,4 @@
+# Forks (repository owner other than leeguooooo) always run on GitHub-hosted runners: the build Mac is not theirs.
 name: Release
 # Runners: the self-hosted `build` Mac by default; set the repository variable USE_HOSTED_RUNNERS=true
 # to go back to GitHub-hosted runners.
@@ -17,7 +18,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   test:
-    runs-on: ${{ vars.USE_HOSTED_RUNNERS == 'true' && 'macos-26' || fromJSON('["self-hosted","build"]') }}
+    runs-on: ${{ (vars.USE_HOSTED_RUNNERS == 'true' || github.repository_owner != 'leeguooooo') && 'macos-26' || fromJSON('["self-hosted","build"]') }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -29,7 +30,7 @@ jobs:
 
   prepare-release:
     needs: test
-    runs-on: ${{ vars.USE_HOSTED_RUNNERS == 'true' && 'macos-26' || fromJSON('["self-hosted","build"]') }}
+    runs-on: ${{ (vars.USE_HOSTED_RUNNERS == 'true' || github.repository_owner != 'leeguooooo') && 'macos-26' || fromJSON('["self-hosted","build"]') }}
     timeout-minutes: 10
     permissions:
       contents: write
@@ -97,7 +98,7 @@ jobs:
   release:
     needs: prepare-release
     if: needs.prepare-release.outputs.tag != ''
-    runs-on: ${{ vars.USE_HOSTED_RUNNERS == 'true' && 'macos-26' || fromJSON('["self-hosted","build"]') }}
+    runs-on: ${{ (vars.USE_HOSTED_RUNNERS == 'true' || github.repository_owner != 'leeguooooo') && 'macos-26' || fromJSON('["self-hosted","build"]') }}
     timeout-minutes: 60
     permissions:
       contents: write
