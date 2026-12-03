@@ -1,4 +1,6 @@
 name: Release
+# Runners: the self-hosted `build` Mac by default; set the repository variable USE_HOSTED_RUNNERS=true
+# to go back to GitHub-hosted runners.
 on:
   push:
     branches: [main]
@@ -15,7 +17,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   test:
-    runs-on: macos-26
+    runs-on: ${{ vars.USE_HOSTED_RUNNERS == 'true' && 'macos-26' || fromJSON('["self-hosted","build"]') }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -27,7 +29,7 @@ jobs:
 
   prepare-release:
     needs: test
-    runs-on: macos-26
+    runs-on: ${{ vars.USE_HOSTED_RUNNERS == 'true' && 'macos-26' || fromJSON('["self-hosted","build"]') }}
     timeout-minutes: 10
     permissions:
       contents: write
@@ -95,7 +97,7 @@ jobs:
   release:
     needs: prepare-release
     if: needs.prepare-release.outputs.tag != ''
-    runs-on: macos-26
+    runs-on: ${{ vars.USE_HOSTED_RUNNERS == 'true' && 'macos-26' || fromJSON('["self-hosted","build"]') }}
     timeout-minutes: 60
     permissions:
       contents: write
@@ -126,7 +128,9 @@ jobs:
           security import "$RUNNER_TEMP/release.p12" -k "$RUNNER_TEMP/release.keychain-db" -f pkcs12 \
             -P "$P12_PASSWORD" -T /usr/bin/codesign -T /usr/bin/security >/dev/null
           security set-key-partition-list -S apple-tool:,apple: -s -k "$keychain_password" "$RUNNER_TEMP/release.keychain-db" >/dev/null
-          security list-keychains -d user -s "$RUNNER_TEMP/release.keychain-db" login.keychain-db
+          # Keep the existing search list: on the self-hosted build Mac it is the real user's.
+          # shellcheck disable=SC2046
+          security list-keychains -d user -s "$RUNNER_TEMP/release.keychain-db" $(security list-keychains -d user | tr -d '"')
           security find-identity -v -p codesigning "$RUNNER_TEMP/release.keychain-db" | grep -qF "$SIGN_ID" \
             || { echo "::error::signing identity not found in the imported certificate"; exit 1; }
           rm -f "$RUNNER_TEMP/release.p12"
