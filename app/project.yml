@@ -29,8 +29,8 @@ targets:
         CFBundleInfoDictionaryVersion: "6.0"
         CFBundleName: $(PRODUCT_NAME)
         CFBundlePackageType: APPL
-        CFBundleShortVersionString: "0.4.2"
-        CFBundleVersion: "7"
+        CFBundleShortVersionString: "0.4.3"
+        CFBundleVersion: "8"
         LSMinimumSystemVersion: "26.0"
         LSUIElement: true
         NSPrincipalClass: NSApplication
