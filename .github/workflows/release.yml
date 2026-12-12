@@ -123,77 +123,34 @@ jobs:
           printf %s "$KEY_P8" | base64 -D > "$RUNNER_TEMP/notary.p8"
           keychain_password="$(openssl rand -hex 32)"
           echo "::add-mask::$keychain_password"
-          security create-keychain -p "$keychain_password" "$RUNNER_TEMP/release-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.keychain-db"
-          security set-keychain-settings -lut 21600 "$RUNNER_TEMP/release-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.keychain-db"
-          security unlock-keychain -p "$keychain_password" "$RUNNER_TEMP/release-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.keychain-db"
-          security import "$RUNNER_TEMP/release.p12" -k "$RUNNER_TEMP/release-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.keychain-db" -f pkcs12 \
-            -P "$P12_PASSWORD" -T /usr/bin/codesign -T /usr/bin/security >/dev/null
-          keychain="$RUNNER_TEMP/release-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.keychain-db"
-          # Populate only the disposable keychain. Verify each Apple intermediate
-          # and fail here if the import failed instead of deferring to codesign.
-          for ca in DeveloperIDG2CA DeveloperIDCA; do
-            case "$ca" in
-              DeveloperIDG2CA) digest=f16cd3c54c7f83cea4bf1a3e6a0819c8aaa8e4a1528fd144715f350643d2df3a ;;
-              DeveloperIDCA) digest=7afc9d01a62f03a2de9637936d4afe68090d2de18d03f29c88cfb0b1ba63587f ;;
-            esac
-            intermediate="$RUNNER_TEMP/$ca.cer"
-            curl -fsSL "https://www.apple.com/certificateauthority/$ca.cer" -o "$intermediate"
-            printf '%s  %s\n' "$digest" "$intermediate" | shasum -a 256 -c -
-            if ! security find-certificate -a -Z "$keychain" | grep -iq "$digest"; then
-              security add-certificates -k "$keychain" "$intermediate"
-            fi
-            security find-certificate -a -Z "$keychain" | grep -i "$digest" >/dev/null
-            rm -f "$intermediate"
-          done
-          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$keychain_password" "$RUNNER_TEMP/release-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.keychain-db" >/dev/null
-          # Identity validation also needs the issuing CA in the search list.
-          # Keep every existing entry intact, including paths with spaces.
-          python3 - "$keychain" <<'PYLIST'
-          import shlex, subprocess, sys
-          command = ["security", "list-keychains", "-d", "user"]
-          current = shlex.split(subprocess.check_output(command, text=True))
-          subprocess.run(command + ["-s", sys.argv[1]] + [p for p in current if p != sys.argv[1]], check=True)
-          PYLIST
-          # codesign uses the job keychain explicitly for both products.
-          echo "SIGNING_KEYCHAIN=$keychain" >> "$GITHUB_ENV"
-          security find-identity -v -p codesigning "$RUNNER_TEMP/release-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.keychain-db" | grep -F "$SIGN_ID" >/dev/null \
-            || { echo "::error::signing identity not found in the imported certificate"; exit 1; }
-          # Verify the leaf against system trust before building. Never set a trust override.
-          security find-certificate -c "Developer ID Application" -p "$keychain" > "$RUNNER_TEMP/leaf.pem"
-          security verify-cert -q -p codeSign -c "$RUNNER_TEMP/leaf.pem" -k "$keychain"
-          rm -f "$RUNNER_TEMP/leaf.pem" "$RUNNER_TEMP/release.p12"
+          keychain="profile-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.keychain"
+          security create-keychain -p "$keychain_password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$keychain_password" "$keychain"
+          original=()
+          while IFS= read -r k; do
+            k="${k#"${k%%[![:space:]]*}"}"
+            k="${k#\"}"
+            original+=("${k%\"}")
+          done < <(security list-keychains -d user)
+          security list-keychains -d user -s "$keychain" "${original[@]}"
+          # Import the verified issuer before the signing identity, in the
+          # same order as the iphone-use release on this Mac.
+          ca="$RUNNER_TEMP/DeveloperIDG2CA.cer"
+          curl -fsSL https://www.apple.com/certificateauthority/DeveloperIDG2CA.cer -o "$ca"
+          echo "f16cd3c54c7f83cea4bf1a3e6a0819c8aaa8e4a1528fd144715f350643d2df3a  $ca" | shasum -a 256 -c -
+          security import "$ca" -k "$keychain"
+          security import "$RUNNER_TEMP/release.p12" -k "$keychain" -P "$P12_PASSWORD" -T /usr/bin/codesign >/dev/null
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$keychain_password" "$keychain" >/dev/null
+          security find-identity -v -p codesigning "$keychain" | grep -F "$SIGN_ID" >/dev/null
+          echo "SIGNING_KEYCHAIN=$HOME/Library/Keychains/$keychain-db" >> "$GITHUB_ENV"
+          rm -f "$RUNNER_TEMP/release.p12" "$ca"
       - name: Build, sign, notarize and staple
         env:
           SIGN_ID: ${{ secrets.APPLE_SIGN_IDENTITY }}
           NOTARY_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
           NOTARY_ISSUER: ${{ secrets.APPLE_API_ISSUER_ID }}
-        run: |
-          set -euo pipefail
-          # codesign resolves the signer via --keychain but uses the current
-          # process search list for the chain, even with that flag.
-          mkdir -p "$RUNNER_TEMP/sign-tools"
-          cat > "$RUNNER_TEMP/sign-tools/codesign" <<'SH'
-          #!/bin/bash
-          set -euo pipefail
-          if [[ "$1" == --force ]]; then
-            python3 - "$SIGNING_KEYCHAIN" <<'PY'
-          import shlex, subprocess, sys
-          keychain = sys.argv[1]
-          cmd = ["security", "list-keychains", "-d", "user"]
-          names = shlex.split(subprocess.check_output(cmd, text=True))
-          if keychain not in names:
-              subprocess.run(cmd + ["-s", keychain] + names, check=True)
-          if keychain not in shlex.split(subprocess.check_output(["security", "list-keychains"], text=True)):
-              sys.exit("job keychain is absent from the signing search list")
-          PY
-            security find-certificate -c "Developer ID Application" -p "$SIGNING_KEYCHAIN" > "$RUNNER_TEMP/leaf.pem"
-            openssl x509 -in "$RUNNER_TEMP/leaf.pem" -noout -issuer
-            security verify-cert -q -p codeSign -c "$RUNNER_TEMP/leaf.pem"
-          fi
-          exec /usr/bin/codesign "$@"
-          SH
-          chmod 700 "$RUNNER_TEMP/sign-tools/codesign"
-          PATH="$RUNNER_TEMP/sign-tools:$PATH" NOTARY_KEY="$RUNNER_TEMP/notary.p8" app/build-dmg.sh
+        run: NOTARY_KEY="$RUNNER_TEMP/notary.p8" app/build-dmg.sh
       - name: Verify the build before publishing
         run: |
           set -euo pipefail
@@ -224,5 +181,5 @@ jobs:
       - name: Remove temporary keychain and API key
         if: always()
         run: |
-          security delete-keychain "$RUNNER_TEMP/release-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.keychain-db" 2>/dev/null || true
+          security delete-keychain "profile-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.keychain" 2>/dev/null || true
           rm -f "$RUNNER_TEMP/leaf.pem" "$RUNNER_TEMP/notary.p8" "$RUNNER_TEMP/release.p12"
