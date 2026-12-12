@@ -35,6 +35,14 @@ if command -v xcodegen >/dev/null; then ( cd "${SCRIPT_DIR}" && xcodegen generat
 mkdir -p "${OUT}"
 rm -rf "${APP}" "${DMG}" "${DMG}.sha256" "${TARBALL}" "${TARBALL}.sha256"
 
+sign_release() {
+    local args=(--force --timestamp --sign "$SIGN_ID")
+    if [[ -n "${SIGNING_KEYCHAIN:-}" ]]; then
+        args+=(--keychain "$SIGNING_KEYCHAIN")
+    fi
+    codesign "${args[@]}" "$@"
+}
+
 notarize() {
 	local args=(--wait)
 	if [[ -n "${NOTARY_KEY}" ]]; then
@@ -52,7 +60,7 @@ if [[ -n "${SIGN_ID}" ]]; then
 	xcodebuild -project "${PROJECT}" -scheme "${SCHEME}" -configuration Release \
 		-destination 'platform=macOS' -derivedDataPath "${DERIVED}" CODE_SIGNING_ALLOWED=NO build >/dev/null
 	ditto "${DERIVED}/Build/Products/Release/${APP_NAME}.app" "${APP}"
-	codesign --force --options runtime --timestamp --sign "${SIGN_ID}" "${APP}"
+	sign_release --options runtime "${APP}"
 	codesign --verify --deep --strict "${APP}"
 	info="$(codesign --display --verbose=4 "${APP}" 2>&1)"
 	[[ "${info}" == *"TeamIdentifier=${TEAM_ID}"* && "${info}" == *"Runtime Version="* ]] \
@@ -78,7 +86,7 @@ hdiutil create -volname "${APP_NAME}" -srcfolder "${TMP}" -ov -format UDZO "${DM
 rm -rf "${TMP}"
 
 if [[ -n "${SIGN_ID}" ]]; then
-	codesign --force --timestamp --sign "${SIGN_ID}" "${DMG}"
+	sign_release "${DMG}"
 	notarize "${DMG}"
 	xcrun stapler staple "${DMG}"
 	tar -czf "${TARBALL}" -C "${OUT}" "${APP_NAME}.app"

@@ -146,9 +146,8 @@ jobs:
             rm -f "$intermediate"
           done
           security set-key-partition-list -S apple-tool:,apple: -s -k "$keychain_password" "$RUNNER_TEMP/release.keychain-db" >/dev/null
-          # Keep the existing search list: on the self-hosted build Mac it is the real user's.
-          # shellcheck disable=SC2046
-          security list-keychains -d user -s "$RUNNER_TEMP/release.keychain-db" $(security list-keychains -d user | tr -d '"')
+          # codesign uses the job keychain explicitly for both products.
+          echo "SIGNING_KEYCHAIN=$keychain" >> "$GITHUB_ENV"
           security find-identity -v -p codesigning "$RUNNER_TEMP/release.keychain-db" | grep -qF "$SIGN_ID" \
             || { echo "::error::signing identity not found in the imported certificate"; exit 1; }
           rm -f "$RUNNER_TEMP/release.p12"
