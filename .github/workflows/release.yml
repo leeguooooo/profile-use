@@ -167,7 +167,32 @@ jobs:
           SIGN_ID: ${{ secrets.APPLE_SIGN_IDENTITY }}
           NOTARY_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
           NOTARY_ISSUER: ${{ secrets.APPLE_API_ISSUER_ID }}
-        run: NOTARY_KEY="$RUNNER_TEMP/notary.p8" app/build-dmg.sh
+        run: |
+          set -euo pipefail
+          # codesign resolves the signer via --keychain but uses the current
+          # process search list for the chain, even with that flag.
+          mkdir -p "$RUNNER_TEMP/sign-tools"
+          cat > "$RUNNER_TEMP/sign-tools/codesign" <<'SH'
+          #!/bin/bash
+          set -euo pipefail
+          if [[ "$1" == --force ]]; then
+            python3 - "$SIGNING_KEYCHAIN" <<'PY'
+          import shlex, subprocess, sys
+          keychain = sys.argv[1]
+          for domain in ("user", "dynamic"):
+              cmd = ["security", "list-keychains", "-d", domain]
+              names = shlex.split(subprocess.check_output(cmd, text=True))
+              if keychain not in names:
+                  subprocess.run(cmd + ["-s", keychain] + names, check=True)
+          PY
+            security find-certificate -c "Developer ID Application" -p "$SIGNING_KEYCHAIN" > "$RUNNER_TEMP/leaf.pem"
+            openssl x509 -in "$RUNNER_TEMP/leaf.pem" -noout -issuer
+            security verify-cert -q -p codeSign -c "$RUNNER_TEMP/leaf.pem"
+          fi
+          exec /usr/bin/codesign "$@"
+          SH
+          chmod 700 "$RUNNER_TEMP/sign-tools/codesign"
+          PATH="$RUNNER_TEMP/sign-tools:$PATH" NOTARY_KEY="$RUNNER_TEMP/notary.p8" app/build-dmg.sh
       - name: Verify the build before publishing
         run: |
           set -euo pipefail
