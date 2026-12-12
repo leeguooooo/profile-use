@@ -146,9 +146,17 @@ jobs:
             rm -f "$intermediate"
           done
           security set-key-partition-list -S apple-tool:,apple: -s -k "$keychain_password" "$RUNNER_TEMP/release.keychain-db" >/dev/null
+          # Identity validation also needs the issuing CA in the search list.
+          # Keep every existing entry intact, including paths with spaces.
+          python3 - "$keychain" <<'PYLIST'
+          import shlex, subprocess, sys
+          command = ["security", "list-keychains", "-d", "user"]
+          current = shlex.split(subprocess.check_output(command, text=True))
+          subprocess.run(command + ["-s", sys.argv[1]] + [p for p in current if p != sys.argv[1]], check=True)
+          PYLIST
           # codesign uses the job keychain explicitly for both products.
           echo "SIGNING_KEYCHAIN=$keychain" >> "$GITHUB_ENV"
-          security find-identity -v -p codesigning "$RUNNER_TEMP/release.keychain-db" | grep -qF "$SIGN_ID" \
+          security find-identity -v -p codesigning "$RUNNER_TEMP/release.keychain-db" | grep -F "$SIGN_ID" >/dev/null \
             || { echo "::error::signing identity not found in the imported certificate"; exit 1; }
           rm -f "$RUNNER_TEMP/release.p12"
       - name: Build, sign, notarize and staple
