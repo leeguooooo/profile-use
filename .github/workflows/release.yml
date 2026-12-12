@@ -179,11 +179,12 @@ jobs:
             python3 - "$SIGNING_KEYCHAIN" <<'PY'
           import shlex, subprocess, sys
           keychain = sys.argv[1]
-          for domain in ("user", "dynamic"):
-              cmd = ["security", "list-keychains", "-d", domain]
-              names = shlex.split(subprocess.check_output(cmd, text=True))
-              if keychain not in names:
-                  subprocess.run(cmd + ["-s", keychain] + names, check=True)
+          cmd = ["security", "list-keychains", "-d", "user"]
+          names = shlex.split(subprocess.check_output(cmd, text=True))
+          if keychain not in names:
+              subprocess.run(cmd + ["-s", keychain] + names, check=True)
+          if keychain not in shlex.split(subprocess.check_output(["security", "list-keychains"], text=True)):
+              sys.exit("job keychain is absent from the signing search list")
           PY
             security find-certificate -c "Developer ID Application" -p "$SIGNING_KEYCHAIN" > "$RUNNER_TEMP/leaf.pem"
             openssl x509 -in "$RUNNER_TEMP/leaf.pem" -noout -issuer
