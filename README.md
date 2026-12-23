@@ -6,13 +6,19 @@
 
 [中文](README.zh-CN.md) | **English**
 
-One private profile. Every signup form. An agent skill that fills registration, signup, checkout, banking, KYC, and onboarding forms from a single local profile — without your personal data ever touching a Git repo, a chat log, or anyone else's server.
+Fill signup, checkout and onboarding forms from one local profile. Try a fictional record first, then check the destination and the fields before you submit.
 
 Part of the `*-use` family (`iphone-use`, browser automation, computer use): those skills drive the device, **profile-use is what they fill the forms with**.
 
 Personal facts and form workflows belong here. Infrastructure and runbooks belong
 to memory-use. Secret values belong to Bitwarden; profile fields can hold exact
 vault references and resolve them when needed. See [data ownership and sync](references/sync-model.md).
+
+<p align="center">
+  <a href="#install">Install</a> · <a href="#create-a-private-profile">Create a private profile</a> · <a href="#commands">Commands</a> · <a href="#original-document-images">Original document images</a>
+</p>
+
+A submitted form shares its fields with the destination site. Keep real records out of examples, issue reports and screenshots.
 
 ## "Is my data going to leak?"
 
