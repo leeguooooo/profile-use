@@ -280,7 +280,7 @@ class UpgradeTests(unittest.TestCase):
                 return subprocess.CompletedProcess(cmd, 0 if have_commit else 1, "", "")
             raise AssertionError(f"unexpected {cmd}")
 
-        clean = {k: v for k, v in os.environ.items() if k not in ("CI", "PROFILE_USE_NO_UPDATE_CHECK", "USE_NO_UPDATE_CHECK")}
+        clean = {k: v for k, v in os.environ.items() if k not in ("CI", "PROFILE_USE_NO_UPDATE_CHECK", "USE_NO_UPDATE_CHECK", "USE_NO_AUTOUPDATE")}
         clean.update({"XDG_CACHE_HOME": cache, **(env or {})})
         err, out = io.StringIO(), io.StringIO()
         with mock.patch.dict(os.environ, clean, clear=True), \
@@ -309,7 +309,7 @@ class UpgradeTests(unittest.TestCase):
         self.assertEqual(err, "")
 
     def test_opt_out_skips_the_check_entirely(self):
-        for key in ("CI", "PROFILE_USE_NO_UPDATE_CHECK", "USE_NO_UPDATE_CHECK"):
+        for key in ("CI", "PROFILE_USE_NO_UPDATE_CHECK", "USE_NO_UPDATE_CHECK", "USE_NO_AUTOUPDATE"):
             with tempfile.TemporaryDirectory() as cache:
                 err, _, calls = self.notice(cache, 1_000_000, "a" * 40, have_commit=False, env={key: "1"})
             self.assertEqual((err, calls), ("", []), key)

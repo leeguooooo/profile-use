@@ -167,16 +167,17 @@ jobs:
           codesign -dvv "$mount/ProfileUse.app" 2>&1 | grep -qx "TeamIdentifier=$TEAM_ID"
           version="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$mount/ProfileUse.app/Contents/Info.plist")"
           test "$TAG" = "v$version"
-      # Draft first: `latest` only moves once all four assets are in place.
+      # Draft first: `latest` only moves once every asset is in place.
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          gh release create "$TAG" --verify-tag --draft --title "ProfileUse $TAG" --generate-notes \
-            app/build/ProfileUse.dmg app/build/ProfileUse.dmg.sha256 \
-            app/build/ProfileUse-macos.tar.gz app/build/ProfileUse-macos.tar.gz.sha256
+          rm -rf dist && mkdir dist
+          cp app/build/ProfileUse.dmg app/build/ProfileUse-macos.tar.gz dist/
+          sh scripts/release-assets.sh dist
+          gh release create "$TAG" --verify-tag --draft --title "ProfileUse $TAG" --generate-notes dist/*
           gh release edit "$TAG" --draft=false --latest
       - name: Remove temporary keychain and API key
         if: always()

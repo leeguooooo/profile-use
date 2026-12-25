@@ -2174,7 +2174,7 @@ def command_upgrade(args: argparse.Namespace) -> None:
 
 def print_update_notice(now: float | None = None) -> None:
     """At most once a day, say on stderr that GitHub has newer commits than this checkout."""
-    if any(os.environ.get(k) for k in ("CI", "PROFILE_USE_NO_UPDATE_CHECK", "USE_NO_UPDATE_CHECK")):
+    if any(os.environ.get(k) for k in ("CI", "PROFILE_USE_NO_UPDATE_CHECK", "USE_NO_UPDATE_CHECK", "USE_NO_AUTOUPDATE")):
         return
     top = _git_toplevel(ROOT)
     if not top:
