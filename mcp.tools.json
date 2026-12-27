@@ -1,0 +1,19 @@
+{
+  "server": "profile-use",
+  "bin": "profile-use",
+  "json_flag": "",
+  "tools": [
+    {
+      "name": "profile_fields",
+      "argv": [
+        "list-fields",
+        "--filled"
+      ],
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    }
+  ]
+}
